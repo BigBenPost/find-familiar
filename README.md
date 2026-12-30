@@ -16,16 +16,28 @@ Floats gently on your macOS or Windows desktop, reads local agent logs strictly 
 
 <img src="assets/packs/dragon-default/pet.png" width="210" alt="White-Haired Dragon Familiar" />
 
+<br><br>
+
+<table align="center">
+  <tr>
+    <th align="center">Idle</th>
+    <th align="center">Thinking</th>
+    <th align="center">Turn Complete</th>
+    <th align="center">Low Quota</th>
+    <th align="center">Critical</th>
+    <th align="center">Sleepy</th>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/packs/dragon-default/expressions/expression-01.png" width="88" alt="Idle expression" /></td>
+    <td align="center"><img src="assets/packs/dragon-default/expressions/expression-06.png" width="88" alt="Thinking expression" /></td>
+    <td align="center"><img src="assets/packs/dragon-default/expressions/expression-14.png" width="88" alt="Celebrate expression" /></td>
+    <td align="center"><img src="assets/packs/dragon-default/expressions/expression-08.png" width="88" alt="Low quota warning expression" /></td>
+    <td align="center"><img src="assets/packs/dragon-default/expressions/expression-05.png" width="88" alt="Critical quota expression" /></td>
+    <td align="center"><img src="assets/packs/dragon-default/expressions/expression-09.png" width="88" alt="Sleepy expression" /></td>
+  </tr>
+</table>
+
 </div>
-
-<details>
-<summary><strong>Meet the familiar's moods</strong> — Idle, Thinking, Turn Complete, Low Quota, Critical, and Sleepy</summary>
-
-| Idle | Thinking | Turn Complete | Low Quota | Critical | Sleepy |
-| :---: | :---: | :---: | :---: | :---: | :---: |
-| <img src="assets/packs/dragon-default/expressions/expression-01.png" width="88" alt="Idle expression" /> | <img src="assets/packs/dragon-default/expressions/expression-06.png" width="88" alt="Thinking expression" /> | <img src="assets/packs/dragon-default/expressions/expression-14.png" width="88" alt="Celebrate expression" /> | <img src="assets/packs/dragon-default/expressions/expression-08.png" width="88" alt="Low quota warning expression" /> | <img src="assets/packs/dragon-default/expressions/expression-05.png" width="88" alt="Critical quota expression" /> | <img src="assets/packs/dragon-default/expressions/expression-09.png" width="88" alt="Sleepy expression" /> |
-
-</details>
 
 ---
 
