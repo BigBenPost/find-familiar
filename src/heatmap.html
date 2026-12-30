@@ -1,0 +1,239 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Find Familiar — Daily Token Heatmap</title>
+    <link rel="stylesheet" href="./shared/styles.css" />
+    <style>
+      body {
+        padding: 20px 24px 24px;
+        min-height: 100vh;
+      }
+
+      .hm-head-top {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-end;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .hm-head-top .win-title {
+        margin-top: 3px;
+      }
+
+      .tz-sub {
+        font-size: var(--fs-meta);
+        color: var(--muted);
+        margin-top: 4px;
+      }
+
+      .hm-range-label {
+        font-size: var(--fs-meta);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .filter-pills {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 6px;
+        margin-bottom: 16px;
+      }
+
+      .pill {
+        height: auto;
+        padding: 4px 11px;
+        border-radius: var(--r-pill);
+        font-size: var(--fs-meta);
+        font-weight: var(--fw-med);
+        color: var(--ink-2);
+        background: var(--control);
+        border: 1px solid var(--hair);
+      }
+
+      .pill:hover {
+        color: var(--ink);
+        border-color: var(--hair-2);
+      }
+
+      .pill.active {
+        background: var(--ink);
+        color: var(--bg-canvas);
+        border-color: var(--ink);
+        font-weight: var(--fw-strong);
+      }
+
+      .summary-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+        margin-bottom: 16px;
+      }
+
+      .kpi {
+        background: var(--card);
+        border: 1px solid var(--edge);
+        border-radius: var(--r-card);
+        padding: 13px 14px;
+        box-shadow: var(--shadow-card);
+      }
+
+      .kpi-value {
+        font-size: var(--fs-kpi);
+        font-weight: 300;
+        letter-spacing: -0.025em;
+        margin-top: 4px;
+        color: var(--ink);
+      }
+
+      .kpi-sub {
+        font-size: var(--fs-meta);
+        color: var(--ink-2);
+        margin-top: 4px;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .heatmap-card {
+        background: var(--card);
+        border: 1px solid var(--edge);
+        border-radius: var(--r-card);
+        padding: 18px 20px 16px;
+        box-shadow: var(--shadow-card);
+      }
+
+      .heatmap-wrap {
+        width: 100%;
+        max-width: 724px;
+        margin: 0 auto;
+      }
+
+      .heatmap-wrap svg {
+        display: block;
+        width: 100%;
+        height: auto;
+      }
+
+      .hm-cell {
+        cursor: pointer;
+        transition: stroke 100ms ease;
+      }
+
+      .hm-cell:hover {
+        stroke: var(--ink);
+        stroke-width: 1.5;
+      }
+
+      .legend {
+        max-width: 724px;
+        margin: 14px auto 0;
+        padding-top: 12px;
+        border-top: 1px solid var(--hair);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        font-size: var(--fs-meta);
+        color: var(--ink-2);
+      }
+
+      .legend-scale {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+      }
+
+      .legend-swatch {
+        width: 12px;
+        height: 12px;
+        border-radius: 3px;
+        border: 1px solid rgba(255, 255, 255, 0.08);
+      }
+
+      #tooltip {
+        position: fixed;
+        display: none;
+        pointer-events: none;
+        z-index: 30;
+        min-width: 200px;
+        background: var(--surface-sheen), var(--surface-float);
+        backdrop-filter: blur(18px);
+        -webkit-backdrop-filter: blur(18px);
+        border: 1px solid var(--edge);
+        border-radius: var(--r-card);
+        padding: 10px 12px;
+        box-shadow: var(--shadow-tip);
+        font-size: var(--fs-meta);
+      }
+
+      .tip-head {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 4px;
+      }
+
+      .tip-date {
+        font-weight: 600;
+        color: var(--ink);
+      }
+
+      .tip-sess {
+        color: var(--muted);
+      }
+
+      .tip-total {
+        font-size: var(--fs-kpi-sm);
+        font-weight: 300;
+        letter-spacing: -0.02em;
+        margin-bottom: 7px;
+        padding-bottom: 6px;
+        border-bottom: 1px solid var(--hair);
+      }
+
+      .tip-total-unit {
+        font-size: var(--fs-meta);
+        color: var(--muted);
+        margin-left: 4px;
+      }
+
+      .tip-row {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        color: var(--ink-2);
+        margin-top: 3px;
+      }
+
+      .tip-row-k {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+      }
+
+      .tip-row-v {
+        font-weight: 500;
+        color: var(--ink);
+      }
+
+      .tip-billed {
+        margin-top: 6px;
+        padding-top: 6px;
+        border-top: 1px solid var(--hair);
+        display: flex;
+        justify-content: space-between;
+        color: var(--warn);
+        font-weight: 500;
+      }
+    </style>
+  </head>
+  <body class="surface-window">
+    <div id="app"></div>
+    <div id="tooltip" class="tabular"></div>
+    <script type="module" src="./heatmap.ts"></script>
+  </body>
+</html>

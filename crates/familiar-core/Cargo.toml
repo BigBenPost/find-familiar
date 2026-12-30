@@ -1,0 +1,19 @@
+[package]
+name = "familiar-core"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.88"
+license = "GPL-3.0-or-later"
+description = "UI-agnostic telemetry, pluggable quota, and desktop familiar engine"
+
+[dependencies]
+chrono = { version = "0.4", features = ["clock", "serde"] }
+dirs = "6"
+reqwest = { version = "0.12", default-features = false, features = ["blocking", "json", "rustls-tls"] }
+rusqlite = { version = "0.44", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+
+[dev-dependencies]
+tempfile = "3"

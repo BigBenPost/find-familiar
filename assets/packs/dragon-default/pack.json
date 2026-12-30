@@ -1,0 +1,106 @@
+{
+  "schemaVersion": 1,
+  "id": "dragon-default",
+  "name": "White-Haired Dragon Familiar",
+  "author": "bschili (codex-dragon-pet, MIT License)",
+  "license": "MIT",
+  "attribution": "Original 16-frame dragon sprites, cursors, and sound effects by bschili from https://github.com/778262/codex-dragon-pet (MIT License).",
+  "icon": "pet-icon.png",
+  "defaultSize": 138,
+  "expressions": [
+    "expressions/expression-00.png",
+    "expressions/expression-01.png",
+    "expressions/expression-02.png",
+    "expressions/expression-03.png",
+    "expressions/expression-04.png",
+    "expressions/expression-05.png",
+    "expressions/expression-06.png",
+    "expressions/expression-07.png",
+    "expressions/expression-08.png",
+    "expressions/expression-09.png",
+    "expressions/expression-10.png",
+    "expressions/expression-11.png",
+    "expressions/expression-12.png",
+    "expressions/expression-13.png",
+    "expressions/expression-14.png",
+    "expressions/expression-15.png"
+  ],
+  "states": {
+    "idle": 1,
+    "sleep": 9,
+    "thinking": [6, 3],
+    "celebrate": 14,
+    "warn": 8,
+    "critical": 5,
+    "drag": 11,
+    "pokePool": [0, 2, 4, 7, 8, 10, 12, 13, 14]
+  },
+  "cursors": {
+    "grab": "cursors/grab.cur",
+    "grabbing": "cursors/grabbing.cur"
+  },
+  "sounds": {
+    "dragon": {
+      "press": "sounds/dragon_poke.wav",
+      "release": "sounds/dragon_poke.wav",
+      "combo": "sounds/combo_chime.wav",
+      "alert": "sounds/review_alert.wav"
+    },
+    "boing": {
+      "press": "sounds/boing_press.wav",
+      "release": "sounds/boing_release.wav",
+      "combo": "sounds/combo_chime.wav",
+      "alert": "sounds/review_alert.wav"
+    },
+    "nya": {
+      "press": "sounds/nya_press.wav",
+      "release": "sounds/nya_release.wav",
+      "combo": "sounds/combo_chime.wav",
+      "alert": "sounds/review_alert.wav"
+    },
+    "duck": {
+      "press": "sounds/duck_press.wav",
+      "release": "sounds/duck_release.wav",
+      "combo": "sounds/combo_chime.wav",
+      "alert": "sounds/review_alert.wav"
+    }
+  },
+  "dialogues": {
+    "en": [
+      "Master, I'll watch over your desk today. N-not that I waited for you!",
+      "Hmph, easy. Primary quota still has {quota_primary} left!",
+      "Master! I just had a brilliant idea... wait, what was it again?",
+      "Huh? Did you call me? I'm seriously watching {model} work!",
+      "Hey, stop poking me! One more poke and I'll ignore you for three seconds.",
+      "Whoa, context is already at {ctx_pct}%. Time to tidy up soon!",
+      "I'm pondering deep dragon questions. Like what to eat for lunch.",
+      "M-Master, you're too close... I'm not blushing!",
+      "Wh-what?! Popping up out of nowhere startles even a dragon!",
+      "Five more minutes of sleep... dragon inspiration charges in dreams.",
+      "Look! Cache hit rate is {cache_hit}%—saved tons of tokens. Praise me!",
+      "Don't stare... I'm just hiding my face behind my sleeves.",
+      "Take a sip of something warm. Today's already at {tokens_today} tokens!",
+      "Secondary quota still has {quota_secondary} left—no need to rush~",
+      "Whoa, Master is amazing! Ahem, I mean, exactly as good as I expected.",
+      "I wasn't zoning out. I was just waiting for you to speak first."
+    ],
+    "zh-CN": [
+      "主人，今天也由本龙娘来照看你。才、才不是特地等你！",
+      "哼，这点小事我一眼就看穿了。主额度还剩 {quota_primary} 呢！",
+      "主人！我刚想到一个绝妙的主意……咦，刚才想到哪儿了？",
+      "欸？主人刚才叫我了吗？我在认真看 {model} 干活，真的！",
+      "主人，别一直戳我啦！再戳我就……就不理你三秒。",
+      "呜，上下文已经占了 {ctx_pct}% 啦，记得适时整理一下喔。",
+      "主人，我在思考很深奥的问题。比如午饭吃什么。",
+      "主、主人靠得太近了……我才没有害羞。",
+      "什、什么？主人突然出现，连龙都要吓一跳呀！",
+      "主人，再让我睡五分钟……龙族的灵感要在梦里充电。",
+      "看吧！缓存命中率有 {cache_hit}%，省下好多 Token 呢，夸我一句也不是不行~",
+      "主人，别盯着看……我只是把脸藏起来而已。",
+      "主人，先喝口热的。今天已经累计 {tokens_today} Token 啦，注意休息！",
+      "主人，副额度还有 {quota_secondary}，慢慢写不用慌~",
+      "哇，主人好厉害！咳，我的意思是，和我想的一样厉害。",
+      "主人，我没有走神。我只是在等你先说话。"
+    ]
+  }
+}

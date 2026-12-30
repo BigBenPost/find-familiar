@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Find Familiar</title>
+    <link rel="stylesheet" href="./shared/styles.css" />
+    <style>
+      html, body {
+        width: 100%;
+        height: 100%;
+        background: transparent !important;
+        overflow: hidden;
+      }
+
+      #root {
+        width: 100%;
+        height: 100%;
+        display: flex;
+        flex-direction: column;
+        justify-content: flex-end;
+        align-items: center;
+        padding: 6px 10px 8px;
+      }
+
+      #pet-stage {
+        position: relative;
+        display: flex;
+        align-items: flex-end;
+        justify-content: center;
+        padding-top: 28px;
+      }
+
+      #alert-pill {
+        position: absolute;
+        top: 0;
+        left: 50%;
+        transform: translateX(-50%);
+        display: none;
+        align-items: center;
+        gap: 6px;
+        padding: 3px 10px 3px 8px;
+        border-radius: var(--r-pill);
+        font-size: var(--fs-meta);
+        font-weight: var(--fw-strong);
+        background: var(--surface-float);
+        backdrop-filter: blur(14px);
+        -webkit-backdrop-filter: blur(14px);
+        border: 1px solid var(--edge);
+        box-shadow: 0 6px 16px rgba(0, 0, 0, 0.48);
+        white-space: nowrap;
+        color: var(--ink);
+      }
+
+      #alert-pill.visible {
+        display: inline-flex;
+      }
+
+      #alert-pill.warning {
+        border-color: rgba(255, 192, 105, 0.42);
+        color: var(--warn);
+      }
+
+      #alert-pill.critical {
+        border-color: rgba(255, 107, 122, 0.50);
+        color: var(--crit);
+      }
+
+      #alert-pill .pill-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        background: currentColor;
+        box-shadow: 0 0 6px currentColor;
+        flex-shrink: 0;
+      }
+
+      #alert-pill.critical .pill-dot {
+        animation: dot-pulse 2s ease-in-out infinite;
+      }
+
+      #pet-img {
+        display: block;
+        width: 138px;
+        height: 138px;
+        object-fit: contain;
+        transform-origin: 50% 100%;
+        filter: drop-shadow(0 6px 14px rgba(0, 0, 0, 0.36));
+        cursor: grab;
+        -webkit-user-drag: none;
+        animation: breathe 3.6s ease-in-out infinite;
+      }
+
+      #pet-img:not([src]),
+      #pet-img[src=""] {
+        visibility: hidden;
+      }
+
+      #pet-img:focus-visible {
+        outline: 2px solid var(--accent);
+        outline-offset: 2px;
+        border-radius: 12px;
+      }
+
+      #pet-img.dragging {
+        cursor: grabbing;
+        transform-origin: 50% 10%;
+        filter: drop-shadow(0 12px 22px rgba(0, 0, 0, 0.48));
+        animation: drag-swing 520ms ease-in-out infinite alternate;
+      }
+
+      #pet-img.squish {
+        animation: none;
+        transform: scale(1.07, 0.88);
+        transition: transform 70ms ease-out;
+      }
+
+      #pet-img.bounce {
+        animation: q-bounce 420ms cubic-bezier(0.22, 1.4, 0.36, 1);
+      }
+
+      @keyframes breathe {
+        0%, 100% { transform: translateY(0px) scale(1, 1); }
+        50% { transform: translateY(-2.2px) scale(1.012, 0.99); }
+      }
+
+      @keyframes drag-swing {
+        0%   { transform: translateY(-3px) rotate(-5deg); }
+        100% { transform: translateY(-3px) rotate(5deg); }
+      }
+
+      @keyframes q-bounce {
+        0%   { transform: scale(1.08, 0.86); }
+        38%  { transform: scale(0.95, 1.07); }
+        68%  { transform: scale(1.03, 0.97); }
+        100% { transform: scale(1, 1); }
+      }
+
+      @keyframes dot-pulse {
+        0%, 100% { opacity: 1; transform: scale(1); }
+        50% { opacity: 0.45; transform: scale(0.8); }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="root">
+      <div id="pet-stage">
+        <span id="alert-pill" class="num"><span class="pill-dot"></span><span id="alert-pill-text"></span></span>
+        <img id="pet-img" alt="Familiar" draggable="false" role="button" tabindex="0" aria-label="Find Familiar" />
+      </div>
+    </div>
+    <script type="module" src="./pet.ts"></script>
+  </body>
+</html>

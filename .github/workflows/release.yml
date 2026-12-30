@@ -1,0 +1,282 @@
+name: Release Find Familiar
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Existing annotated git tag on main to publish (defaults to v<package.json version>)'
+        required: false
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  build-macos:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@aa7c1c80a07a27a84c0aa76d0cef0aad3830e330 # v2.7.8
+
+      - name: Verify and checkout release tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "push" ]; then
+            TAG="${REF_NAME}"
+          else
+            TAG="${INPUT_TAG}"
+            if [ -z "${TAG}" ]; then
+              TAG="v$(node -p "require('./package.json').version")"
+            fi
+          fi
+          if [[ ! "${TAG}" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "Invalid release tag format (expected vMAJOR.MINOR.PATCH): ${TAG}" >&2
+            exit 1
+          fi
+          git checkout --detach "refs/tags/${TAG}"
+          PKG_VERSION="$(node -p "require('./package.json').version")"
+          TAURI_VERSION="$(node -p "require('./src-tauri/tauri.conf.json').version")"
+          if [ "${TAG}" != "v${PKG_VERSION}" ] || [ "${PKG_VERSION}" != "${TAURI_VERSION}" ]; then
+            echo "Version mismatch: tag=${TAG}, package.json=${PKG_VERSION}, tauri.conf.json=${TAURI_VERSION}" >&2
+            exit 1
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${PKG_VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend, bridge, and Rust verification
+        run: |
+          npm run check
+          npm test
+          npm run build
+          python3 -m unittest discover -s tests -p "test_*.py"
+          cargo test --workspace --locked
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+
+      - name: Build macOS app bundle
+        run: npx tauri build --bundles app
+
+      - name: Package macOS release archive
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          out_dir="$RUNNER_TEMP/release-assets"
+          mkdir -p "$out_dir"
+          app_path="target/release/bundle/macos/Find Familiar.app"
+          test -d "$app_path"
+          codesign --verify --deep --strict "$app_path"
+          ditto -c -k --sequesterRsrc --keepParent \
+            "$app_path" \
+            "$out_dir/Find-Familiar-${TAG}-macos-arm64.zip"
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-macos
+          path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+
+  build-windows:
+    runs-on: windows-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: "22"
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@aa7c1c80a07a27a84c0aa76d0cef0aad3830e330 # v2.7.8
+
+      - name: Verify and checkout release tag
+        id: meta
+        shell: pwsh
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          if ($env:EVENT_NAME -eq 'push') {
+            $tag = $env:REF_NAME
+          } else {
+            $tag = $env:INPUT_TAG
+            if ([string]::IsNullOrWhiteSpace($tag)) {
+              $pkgVer = (node -p "require('./package.json').version").Trim()
+              $tag = "v$pkgVer"
+            }
+          }
+          if ($tag -notmatch '^v\d+\.\d+\.\d+$') {
+            throw "Invalid release tag format (expected vMAJOR.MINOR.PATCH): $tag"
+          }
+          git checkout --detach "refs/tags/$tag"
+          if ($LASTEXITCODE -ne 0) { throw "Failed to checkout tag $tag" }
+          $pkgVer = (node -p "require('./package.json').version").Trim()
+          $tauriVer = (node -p "require('./src-tauri/tauri.conf.json').version").Trim()
+          if ($tag -ne "v$pkgVer" -or $pkgVer -ne $tauriVer) {
+            throw "Version mismatch: tag=$tag, package.json=$pkgVer, tauri.conf.json=$tauriVer"
+          }
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "version=$pkgVer" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Run frontend, bridge, and Rust verification
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          npm run check
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm test
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          npm run build
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          python3 -m unittest discover -s tests -p "test_*.py"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo test --workspace --locked
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          cargo clippy --workspace --all-targets --locked -- -D warnings
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Build Windows installers and binary
+        run: npx tauri build --bundles nsis,msi
+
+      - name: Package Windows release artifacts
+        shell: pwsh
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $outDir = Join-Path $env:RUNNER_TEMP 'release-assets'
+          New-Item -ItemType Directory -Force -Path $outDir | Out-Null
+
+          $msi = Get-ChildItem -Path 'target\release\bundle\msi\*.msi' | Select-Object -First 1
+          if ($null -eq $msi) { throw 'MSI installer not found' }
+          Copy-Item -Path $msi.FullName -Destination (Join-Path $outDir "Find-Familiar-$($env:TAG)-windows-x64.msi")
+
+          $nsis = Get-ChildItem -Path 'target\release\bundle\nsis\*-setup.exe' | Select-Object -First 1
+          if ($null -eq $nsis) { throw 'NSIS installer not found' }
+          Copy-Item -Path $nsis.FullName -Destination (Join-Path $outDir "Find-Familiar-$($env:TAG)-windows-x64-setup.exe")
+
+          $portableDir = Join-Path $env:RUNNER_TEMP "Find-Familiar-$($env:TAG)-windows-x64"
+          New-Item -ItemType Directory -Force -Path $portableDir | Out-Null
+          Copy-Item -Path 'target\release\find-familiar.exe' -Destination (Join-Path $portableDir 'find-familiar.exe')
+          Copy-Item -Path 'LICENSE' -Destination (Join-Path $portableDir 'LICENSE')
+          Copy-Item -Path 'THIRD_PARTY_NOTICES.md' -Destination (Join-Path $portableDir 'THIRD_PARTY_NOTICES.md')
+          Compress-Archive -Path $portableDir -DestinationPath (Join-Path $outDir "Find-Familiar-$($env:TAG)-windows-x64-portable.zip") -CompressionLevel Optimal
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: release-windows
+          path: ${{ runner.temp }}/release-assets/*
+          if-no-files-found: error
+
+  publish:
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Resolve release tag
+        id: meta
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF_NAME: ${{ github.ref_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${EVENT_NAME}" = "push" ]; then
+            TAG="${REF_NAME}"
+          else
+            TAG="${INPUT_TAG}"
+            if [ -z "${TAG}" ]; then
+              TAG="v$(node -p "require('./package.json').version")"
+            fi
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/download-artifact@95815c38cf2ff2164869cbab79da8d1f422bc89e # v4.2.1
+        with:
+          path: release-artifacts
+          merge-multiple: true
+
+      - name: Generate SHA256SUMS and release notes
+        env:
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          cd release-artifacts
+          LC_ALL=C sha256sum Find-Familiar-* > SHA256SUMS.txt
+          cat > ../RELEASE_NOTES.md <<EOF
+          ## Find Familiar ${TAG}
+
+          A lightweight, cross-platform desktop familiar built with **Tauri v2** and **Rust** that monitors your AI agent quotas and local token usage strictly read-only.
+
+          ### Highlights
+          - **Pluggable Quota Providers**: Native Antigravity local RPC (\`RetrieveUserQuotaSummary\` with 5h + weekly pools and fallback), automatic \`agy usage --json\` CLI fallback, Antigravity CLI \`statusLine\` bridge, read-only \`cursor-usage-monitor\` JSON, offline monthly budgets, and custom JSON/command providers.
+          - **Strictly Read-Only Token Telemetry**: Reads \`~/.agent-usage-dock/usage.db\` (WAL-reset-safe bundled SQLite), live Antigravity transcripts, and JSON usage ledgers with zero-double-count deduplication.
+          - **Native Desktop Companion**: 16-expression white-haired dragon familiar (MIT assets by \`bschili\` / \`codex-dragon-pet\`), detached non-activating Noir Glass bubbles, magnetic corner snap, optional host-window tracking, 18-week daily token heatmap, custom character packs, and instant **English / 简体中文** UI switching.
+
+          ### Downloads
+          - **macOS (Apple Silicon)**: \`Find-Familiar-${TAG}-macos-arm64.zip\` — unzip and move \`Find Familiar.app\` to \`/Applications\`. (Ad-hoc signed; if Gatekeeper prompts on first launch, run \`xattr -dr com.apple.quarantine "/Applications/Find Familiar.app"\` or open via Right-click → Open.)
+          - **Windows (x64)**: \`Find-Familiar-${TAG}-windows-x64-setup.exe\` (NSIS installer), \`Find-Familiar-${TAG}-windows-x64.msi\` (MSI installer), or \`Find-Familiar-${TAG}-windows-x64-portable.zip\` (standalone portable executable).
+          - **Verification**: Checksums for all release archives are provided in \`SHA256SUMS.txt\`.
+          EOF
+
+      - name: Publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" release-artifacts/* --clobber
+            gh release edit "${TAG}" --title "Find Familiar ${TAG}" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "${TAG}" release-artifacts/* \
+              --title "Find Familiar ${TAG}" \
+              --notes-file RELEASE_NOTES.md
+          fi

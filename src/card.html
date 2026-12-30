@@ -1,0 +1,224 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Find Familiar — Status</title>
+    <link rel="stylesheet" href="./shared/styles.css" />
+    <style>
+      html, body {
+        width: 100%;
+        height: 100%;
+        background: transparent !important;
+        overflow: hidden;
+      }
+
+      .card-shell {
+        width: 100%;
+        height: 100%;
+        min-height: 0;
+        padding: 16px;
+        display: flex;
+        flex-direction: column;
+        gap: 11px;
+        overflow-y: auto;
+      }
+
+      .card-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .card-title {
+        font-size: var(--fs-heading);
+        font-weight: var(--fw-strong);
+        letter-spacing: -0.01em;
+        display: flex;
+        align-items: center;
+        gap: 7px;
+        white-space: nowrap;
+      }
+
+      .card-title-ico {
+        color: var(--accent);
+        display: inline-flex;
+      }
+
+      .card-header-right {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .card-badges {
+        display: flex;
+        gap: 5px;
+        align-items: center;
+        flex-wrap: nowrap;
+        overflow: hidden;
+      }
+
+      .card-badges .chip {
+        max-width: 132px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .session-bar {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: var(--fs-meta);
+        color: var(--ink-2);
+        flex-shrink: 0;
+      }
+
+      .session-left {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .session-text {
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .model-tag {
+        color: var(--muted);
+        background: var(--inset);
+        border: 1px solid var(--hair);
+        padding: 1px 6px;
+        border-radius: 5px;
+        flex-shrink: 0;
+        max-width: 130px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .provider-row {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        align-items: center;
+        gap: 10px;
+        flex-shrink: 0;
+      }
+
+      .provider-label {
+        font-size: var(--fs-meta);
+        color: var(--muted);
+        white-space: nowrap;
+      }
+
+      .provider-row select {
+        width: 100%;
+      }
+
+      .buckets {
+        background: var(--inset);
+        border: 1px solid var(--hair);
+        border-radius: var(--r-card);
+        padding: 11px 12px;
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+        overflow-y: auto;
+        min-height: 76px;
+        flex: 1 1 auto;
+      }
+
+      .card-empty {
+        font-size: var(--fs-meta);
+        color: var(--ink-2);
+        padding: 4px 0;
+      }
+
+      .stats-strip {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+        padding: 9px 2px;
+        border-top: 1px solid var(--hair);
+        border-bottom: 1px solid var(--hair);
+        flex-shrink: 0;
+      }
+
+      .stat-k {
+        font-size: var(--fs-micro);
+        font-weight: var(--fw-med);
+        letter-spacing: var(--ls-eyebrow);
+        text-transform: uppercase;
+        color: var(--muted);
+      }
+
+      .stat-v {
+        font-size: var(--fs-kpi-sm);
+        font-weight: 300;
+        letter-spacing: -0.02em;
+        color: var(--ink);
+        margin-top: 2px;
+      }
+
+      .toggles {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 14px;
+        align-items: center;
+        flex-shrink: 0;
+      }
+
+      .toggle-item {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        font-size: var(--fs-meta);
+        color: var(--ink-2);
+        cursor: pointer;
+        min-width: 0;
+      }
+
+      .toggle-item .lbl {
+        white-space: nowrap;
+      }
+
+      .actions {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .actions-util {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-shrink: 0;
+      }
+
+      .pats-label {
+        font-size: var(--fs-meta);
+        color: var(--muted);
+      }
+
+      .util-btns {
+        display: inline-flex;
+        align-items: center;
+        gap: 2px;
+      }
+    </style>
+  </head>
+  <body>
+    <div class="card-shell surface-floating" id="card"></div>
+    <script type="module" src="./card.ts"></script>
+  </body>
+</html>

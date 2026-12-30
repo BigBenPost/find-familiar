@@ -1,0 +1,9 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "settings-dialog",
+  "description": "File picker dialog capability restricted to the Settings window",
+  "windows": ["settings"],
+  "permissions": [
+    "dialog:allow-open"
+  ]
+}

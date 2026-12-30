@@ -1,0 +1,21 @@
+# Rust / Cargo
+/target/
+**/target/
+src-tauri/gen/schemas/
+
+# Node / Vite / Tauri frontend
+node_modules/
+dist/
+*.tsbuildinfo
+
+# OS & editor files
+.DS_Store
+Thumbs.db
+*.swp
+*.swo
+.vscode/
+.idea/
+
+# Local test & preview outputs
+.preview/
+*.log
