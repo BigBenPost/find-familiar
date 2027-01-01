@@ -5,7 +5,8 @@ use familiar_core::config::{default_config_dir, default_prefs_path, expand_tilde
 use familiar_core::models::{DailyTokensReport, TelemetrySnapshot};
 use familiar_core::pack::{list_packs, load_pack_from_dir, CharacterPack, CharacterPackSummary};
 use familiar_core::state_machine::{
-    interpolate_dialogue, PetStateMachine, PetVisualState, PokeOutcome,
+    interpolate_dialogue, pack_dialogue_is_applicable, resolve_pack_dialogue_template,
+    PetStateMachine, PetVisualState, PokeOutcome,
 };
 use familiar_core::TelemetryHub;
 use platform::{
@@ -146,6 +147,7 @@ struct BootstrapPayload {
     snapshot: TelemetrySnapshot,
     visual_state: PetVisualState,
     demo_mode: bool,
+    supports_hide_from_dock: bool,
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -349,6 +351,7 @@ fn scale_for_physical_rect(window: &WebviewWindow, area: HostRect) -> f64 {
     window.scale_factor().unwrap_or(1.0)
 }
 
+#[cfg(not(target_os = "windows"))]
 fn monitor_work_area(window: &WebviewWindow) -> Option<HostRect> {
     let m = select_monitor_for_logical(window, None, None)?;
     Some(monitor_to_logical_rect(&m))
@@ -523,11 +526,31 @@ fn select_dialogue_line(state: &mut EngineState, lang: &str, advance: bool) -> S
         }
         state.prefs.custom_dialogues[idx].clone()
     } else if !pack_pool.is_empty() {
-        let idx = state.pack_dialogue_cursor % pack_pool.len();
-        if advance {
-            state.pack_dialogue_cursor = state.pack_dialogue_cursor.wrapping_add(1);
+        let len = pack_pool.len();
+        let start = state.pack_dialogue_cursor % len;
+        let mut chosen_offset = 0usize;
+        for offset in 0..len {
+            let candidate = &pack_pool[(start + offset) % len];
+            if pack_dialogue_is_applicable(candidate, state.last_snapshot.as_ref()) {
+                chosen_offset = offset;
+                break;
+            }
         }
-        pack_pool[idx].clone()
+        let chosen_idx = (start + chosen_offset) % len;
+        if advance {
+            state.pack_dialogue_cursor = state
+                .pack_dialogue_cursor
+                .wrapping_add(chosen_offset + 1);
+        }
+        let raw_template = &pack_pool[chosen_idx];
+        resolve_pack_dialogue_template(
+            &state.pack,
+            locale_key,
+            raw_template,
+            state.last_snapshot.as_ref(),
+            &state.prefs,
+        )
+        .to_string()
     } else {
         "Quota {quota_primary} · Today {tokens_today}".to_string()
     };
@@ -664,6 +687,7 @@ async fn get_bootstrap(app: AppHandle) -> Result<BootstrapPayload, String> {
                 snapshot,
                 visual_state: visual,
                 demo_mode: state.demo_mode,
+                supports_hide_from_dock: cfg!(target_os = "macos"),
             };
             (payload, state.reposition_input())
         };
@@ -909,7 +933,7 @@ fn set_quota_provider(
         let mut state = state_lock.lock().map_err(|e| e.to_string())?;
         state.prefs.quota_provider_mode = mode;
         let prefs_path = state.prefs_path.clone();
-        let _ = state.prefs.save_to(&prefs_path);
+        state.prefs.save_to(&prefs_path).map_err(|e| e.to_string())?;
         state.prefs.clone()
     };
     let _ = app.emit("familiar://prefs-changed", &prefs);
@@ -1320,23 +1344,56 @@ struct WindowSpec<'a> {
     transparent: bool,
     always_on_top: bool,
     position: Option<(f64, f64)>,
+    physical_frame: Option<(f64, f64, f64, f64)>,
+}
+
+fn apply_physical_frame(win: &WebviewWindow, x: f64, y: f64, w: f64, h: f64) {
+    if !set_window_frame_atomic(win, x, y, w, h, true) {
+        let _ = win.set_size(Size::Physical(PhysicalSize {
+            width: w.max(1.0) as u32,
+            height: h.max(1.0) as u32,
+        }));
+        let _ = win.set_position(Position::Physical(PhysicalPosition {
+            x: x.round() as i32,
+            y: y.round() as i32,
+        }));
+    }
+}
+
+fn compute_centered_card_frame(
+    pet_rect: HostRect,
+    area: HostRect,
+    card_w: f64,
+    card_h: f64,
+    margin: f64,
+) -> (f64, f64) {
+    let x = (pet_rect.x + pet_rect.width / 2.0 - card_w / 2.0)
+        .clamp(area.x + margin, (area.x + area.width - card_w - margin).max(area.x + margin));
+    let y = (pet_rect.y + pet_rect.height / 2.0 - card_h / 2.0)
+        .clamp(area.y + margin, (area.y + area.height - card_h - margin).max(area.y + margin));
+    (x, y)
 }
 
 fn open_or_focus_window(app: &AppHandle, spec: WindowSpec<'_>) -> Result<(), String> {
     if let Some(existing) = app.get_webview_window(spec.label) {
-        if !spec.decorations {
-            let _ = existing.set_size(Size::Logical(LogicalSize {
-                width: spec.width,
-                height: spec.height,
-            }));
-        }
-        if let Some((x, y)) = spec.position {
-            let _ = existing.set_position(Position::Logical(LogicalPosition { x, y }));
+        if let Some((px, py, pw, ph)) = spec.physical_frame {
+            apply_physical_frame(&existing, px, py, pw, ph);
+        } else {
+            if !spec.decorations {
+                let _ = existing.set_size(Size::Logical(LogicalSize {
+                    width: spec.width,
+                    height: spec.height,
+                }));
+            }
+            if let Some((x, y)) = spec.position {
+                let _ = existing.set_position(Position::Logical(LogicalPosition { x, y }));
+            }
         }
         let _ = existing.show();
         let _ = existing.set_focus();
         return Ok(());
     }
+    let has_physical = spec.physical_frame.is_some();
     let mut builder = WebviewWindowBuilder::new(app, spec.label, WebviewUrl::App(spec.url.into()))
         .title(spec.title)
         .inner_size(spec.width, spec.height)
@@ -1345,13 +1402,19 @@ fn open_or_focus_window(app: &AppHandle, spec: WindowSpec<'_>) -> Result<(), Str
         .always_on_top(spec.always_on_top)
         .resizable(spec.decorations)
         .focused(true)
-        .visible(true);
-    if let Some((x, y)) = spec.position {
-        builder = builder.position(x, y);
-    } else {
-        builder = builder.center();
+        .visible(!has_physical);
+    if !has_physical {
+        if let Some((x, y)) = spec.position {
+            builder = builder.position(x, y);
+        } else {
+            builder = builder.center();
+        }
     }
     let win = builder.build().map_err(|e| e.to_string())?;
+    if let Some((px, py, pw, ph)) = spec.physical_frame {
+        apply_physical_frame(&win, px, py, pw, ph);
+        let _ = win.show();
+    }
     let _ = win.set_focus();
     Ok(())
 }
@@ -1366,7 +1429,52 @@ async fn open_card_window(app: AppHandle) -> Result<(), String> {
         let _ = app.emit("familiar://bubble-hidden", ());
     }
     let card_w = 360.0;
-    let (card_h, pos) = app
+
+    #[cfg(target_os = "windows")]
+    let (card_h, pos, physical_frame) = app
+        .get_webview_window("pet")
+        .and_then(|pet| {
+            let p = pet.outer_position().ok()?;
+            let s = pet.outer_size().ok()?;
+            let pet_phys = HostRect {
+                x: p.x as f64,
+                y: p.y as f64,
+                width: s.width as f64,
+                height: s.height as f64,
+                is_physical: true,
+            };
+            let pet_cx = pet_phys.x + pet_phys.width / 2.0;
+            let pet_cy = pet_phys.y + pet_phys.height / 2.0;
+            let dest_monitor = pet
+                .available_monitors()
+                .ok()
+                .and_then(|ms| {
+                    ms.into_iter()
+                        .find(|m| monitor_contains_physical_point(m, pet_cx, pet_cy))
+                })
+                .or_else(|| pet.current_monitor().ok().flatten())
+                .or_else(|| pet.primary_monitor().ok().flatten())?;
+            let dest_scale = dest_monitor.scale_factor();
+            let wa = dest_monitor.work_area();
+            let area = HostRect {
+                x: wa.position.x as f64,
+                y: wa.position.y as f64,
+                width: wa.size.width as f64,
+                height: wa.size.height as f64,
+                is_physical: true,
+            };
+            let wa_logical_h = area.height / dest_scale;
+            let capped_h = 540.0_f64.min((wa_logical_h - 16.0).max(320.0));
+            let phys_w = (card_w * dest_scale).round();
+            let phys_h = (capped_h * dest_scale).round();
+            let margin = (8.0 * dest_scale).round();
+            let (px, py) = compute_centered_card_frame(pet_phys, area, phys_w, phys_h, margin);
+            Some((capped_h, None, Some((px, py, phys_w, phys_h))))
+        })
+        .unwrap_or((540.0, None, None));
+
+    #[cfg(not(target_os = "windows"))]
+    let (card_h, pos, physical_frame) = app
         .get_webview_window("pet")
         .and_then(|pet| {
             let wa = monitor_work_area(&pet)?;
@@ -1374,17 +1482,17 @@ async fn open_card_window(app: AppHandle) -> Result<(), String> {
             let scale = pet.scale_factor().ok()?;
             let p = pet.outer_position().ok()?;
             let s = pet.outer_size().ok()?;
-            let px = p.x as f64 / scale;
-            let py = p.y as f64 / scale;
-            let pw = s.width as f64 / scale;
-            let ph = s.height as f64 / scale;
-            let x = (px + pw / 2.0 - card_w / 2.0)
-                .clamp(wa.x + 8.0, (wa.x + wa.width - card_w - 8.0).max(wa.x + 8.0));
-            let y = (py + ph / 2.0 - capped_h / 2.0)
-                .clamp(wa.y + 8.0, (wa.y + wa.height - capped_h - 8.0).max(wa.y + 8.0));
-            Some((capped_h, Some((x, y))))
+            let pet_logical = HostRect {
+                x: p.x as f64 / scale,
+                y: p.y as f64 / scale,
+                width: s.width as f64 / scale,
+                height: s.height as f64 / scale,
+                is_physical: false,
+            };
+            let (x, y) = compute_centered_card_frame(pet_logical, wa, card_w, capped_h, 8.0);
+            Some((capped_h, Some((x, y)), None))
         })
-        .unwrap_or((540.0, None));
+        .unwrap_or((540.0, None, None));
 
     // Reuse and reposition an existing card window instead of close-then-create race.
     open_or_focus_window(
@@ -1399,6 +1507,7 @@ async fn open_card_window(app: AppHandle) -> Result<(), String> {
             transparent: true,
             always_on_top: true,
             position: pos,
+            physical_frame,
         },
     )
 }
@@ -1427,6 +1536,7 @@ async fn open_heatmap_window(app: AppHandle) -> Result<(), String> {
             transparent: false,
             always_on_top: false,
             position: None,
+            physical_frame: None,
         },
     )
 }
@@ -1445,6 +1555,7 @@ async fn open_settings_window(app: AppHandle) -> Result<(), String> {
             transparent: false,
             always_on_top: false,
             position: None,
+            physical_frame: None,
         },
     )
 }
@@ -1692,10 +1803,90 @@ mod tests {
 
     #[test]
     fn dialogue_cursor_reaches_all_custom_and_pack_lines() {
+        use familiar_core::models::{
+            ActiveSessionInfo, AgentState, DailyRow, QuotaAvailability, QuotaBucket, QuotaSnapshot,
+            QuotaStatus, QuotaUnit,
+        };
         let dir = tempfile::tempdir().unwrap();
         let prefs = PetPrefs {
             custom_dialogues: vec!["Custom A".into(), "Custom B".into(), "Custom C".into()],
             ..Default::default()
+        };
+        let full_snapshot = TelemetrySnapshot {
+            ok: true,
+            ts_ms: 1_700_000_000_000,
+            idle_minutes: 0,
+            has_sessions: true,
+            session: Some(ActiveSessionInfo {
+                id: "conv-1".into(),
+                source: "antigravity".into(),
+                title: "Test".into(),
+                project: "demo".into(),
+                model: "gemini-4-neon".into(),
+                rounds: 1,
+                is_thinking: false,
+                total_tokens: 4_000,
+                input_tokens: 2_000,
+                cached_tokens: 1_000,
+                output_tokens: 1_000,
+                ctx_used: 10_000,
+                ctx_max: 200_000,
+                ctx_pct: 5.0,
+                cache_hit_pct: 33.3,
+                last_active_ms: 1_700_000_000_000,
+            }),
+            quota: QuotaSnapshot {
+                provider_id: "auto".into(),
+                provider_label: "Auto".into(),
+                plan_label: "Cursor + AI Gateway".into(),
+                fetched_at_ms: 1_700_000_000_000,
+                stale: false,
+                availability: QuotaAvailability::Live,
+                buckets: vec![
+                    QuotaBucket {
+                        id: "b1".into(),
+                        label: "Cursor".into(),
+                        remaining_pct: Some(70.0),
+                        used_pct: Some(30.0),
+                        unit: QuotaUnit::Percent,
+                        used_value: None,
+                        limit_value: None,
+                        remaining_value: None,
+                        window_minutes: Some(300),
+                        reset_at_ms: None,
+                        reset_text: None,
+                        status: QuotaStatus::Ok,
+                        group: Some("Cursor".into()),
+                    },
+                    QuotaBucket {
+                        id: "b2".into(),
+                        label: "AI Gateway".into(),
+                        remaining_pct: Some(60.0),
+                        used_pct: Some(40.0),
+                        unit: QuotaUnit::Percent,
+                        used_value: None,
+                        limit_value: None,
+                        remaining_value: None,
+                        window_minutes: Some(10_080),
+                        reset_at_ms: None,
+                        reset_text: None,
+                        status: QuotaStatus::Ok,
+                        group: Some("AI Gateway".into()),
+                    },
+                ],
+                credits_label: None,
+                active_model: Some("gemini-4-neon".into()),
+                agent_state: AgentState::Idle,
+                context_used_pct: Some(5.0),
+                conversation_id: Some("conv-1".into()),
+                error_message: None,
+            },
+            today: DailyRow::default(),
+            recent_sessions: Vec::new(),
+            available_providers: Vec::new(),
+            source_health: Vec::new(),
+            available_sources: vec!["antigravity".into()],
+            demo_mode: false,
         };
         let mut state = EngineState {
             prefs,
@@ -1704,7 +1895,7 @@ mod tests {
             pack: embedded_default_pack(),
             pack_root_dir: None,
             packs_roots: Vec::new(),
-            last_snapshot: None,
+            last_snapshot: Some(full_snapshot),
             last_visual: None,
             pack_dialogue_cursor: 0,
             custom_dialogue_cursor: 0,
@@ -1731,8 +1922,38 @@ mod tests {
         assert_eq!(
             seen_pack.len(),
             state.pack.dialogues["en"].len(),
-            "all bundled pack lines should be reachable"
+            "all bundled pack lines should be reachable when telemetry is present"
         );
+    }
+
+    #[test]
+    fn select_dialogue_line_skips_missing_telemetry_placeholders() {
+        let dir = tempfile::tempdir().unwrap();
+        let mut state = EngineState {
+            prefs: PetPrefs::default(),
+            prefs_path: dir.path().join("prefs.json"),
+            state_machine: PetStateMachine::default(),
+            pack: embedded_default_pack(),
+            pack_root_dir: None,
+            packs_roots: Vec::new(),
+            last_snapshot: None,
+            last_visual: None,
+            pack_dialogue_cursor: 0,
+            custom_dialogue_cursor: 0,
+            dialogue_turn_count: 0,
+            demo_mode: false,
+        };
+        for _ in 0..24 {
+            let line = select_dialogue_line(&mut state, "en", true);
+            assert!(
+                !line.contains("--%"),
+                "built-in dialogue must skip missing ctx/cache/quota placeholders, got: {line}"
+            );
+            assert!(
+                !line.contains("Secondary quota"),
+                "built-in dialogue must skip missing secondary bucket line, got: {line}"
+            );
+        }
     }
 
     #[test]
@@ -1840,5 +2061,40 @@ mod tests {
         let (bx, by) = compute_bubble_frame(pet, area, 504.0, 300.0, "bottom-right", 9.0, 12.0);
         assert_eq!(bx, 4275.0);
         assert_eq!(by, 991.0);
+    }
+
+    #[test]
+    fn compute_centered_card_frame_centers_on_mixed_dpi_physical_monitor() {
+        // 150% DPI secondary monitor at x=1920..4800, y=0..1620
+        let area = HostRect {
+            x: 1920.0,
+            y: 0.0,
+            width: 2880.0,
+            height: 1620.0,
+            is_physical: true,
+        };
+        let pet = HostRect {
+            x: 3200.0,
+            y: 700.0,
+            width: 267.0,
+            height: 291.0,
+            is_physical: true,
+        };
+        let (cx, cy) = compute_centered_card_frame(pet, area, 540.0, 810.0, 12.0);
+        assert_eq!(cx, 3063.5);
+        assert_eq!(cy, 440.5);
+
+        // Near bottom-right corner clamps within physical work area + margin
+        let corner_pet = HostRect {
+            x: 4512.0,
+            y: 1300.0,
+            width: 267.0,
+            height: 291.0,
+            is_physical: true,
+        };
+        let (clamped_x, clamped_y) =
+            compute_centered_card_frame(corner_pet, area, 540.0, 810.0, 12.0);
+        assert_eq!(clamped_x, 4248.0);
+        assert_eq!(clamped_y, 798.0);
     }
 }

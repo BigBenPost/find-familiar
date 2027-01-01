@@ -46,7 +46,7 @@ test('formatBucketValue formats USD, tokens, percent, and credits in remaining (
   });
   const usdBucket = {
     id: 'cursor-cycle-spend',
-    label: 'Cycle Budget',
+    label: 'Cursor',
     remainingPct: 16,
     usedPct: 84,
     unit: 'usd',
@@ -235,7 +235,7 @@ test('formatBucketParts splits quota cleanly and preserves slash-formatted custo
   const usdPartsEn = fmt.formatBucketParts(
     {
       id: 'cursor-cycle',
-      label: 'Cycle Budget',
+      label: 'Cursor',
       remainingPct: 16,
       usedPct: 84,
       unit: 'usd',
@@ -259,7 +259,7 @@ test('formatBucketParts splits quota cleanly and preserves slash-formatted custo
   const usdPartsEnUsed = fmt.formatBucketParts(
     {
       id: 'cursor-cycle',
-      label: 'Cycle Budget',
+      label: 'Cursor',
       remainingPct: 16,
       usedPct: 84,
       unit: 'usd',
@@ -301,7 +301,7 @@ test('formatBucketParts splits quota cleanly and preserves slash-formatted custo
   const usdDuplicateReset = fmt.formatBucketParts(
     {
       id: 'dup-usd',
-      label: 'Cycle Budget',
+      label: 'Cursor',
       remainingPct: 16,
       usedPct: 84,
       unit: 'usd',
@@ -364,7 +364,7 @@ test('formatBucketParts splits quota cleanly and preserves slash-formatted custo
   const usdPartsZh = fmt.formatBucketParts(
     {
       id: 'cursor-cycle',
-      label: 'Cycle Budget',
+      label: 'Cursor',
       remainingPct: 16,
       usedPct: 84,
       unit: 'usd',
@@ -385,7 +385,7 @@ test('formatBucketParts splits quota cleanly and preserves slash-formatted custo
   const usdPartsZhUsed = fmt.formatBucketParts(
     {
       id: 'cursor-cycle',
-      label: 'Cycle Budget',
+      label: 'Cursor',
       remainingPct: 16,
       usedPct: 84,
       unit: 'usd',
@@ -462,4 +462,131 @@ test('tauri.conf.json hardens assetProtocol, maps bundle resources, and seals ma
   assert.ok(manageIdx > 0 && petWinIdx > manageIdx && bubbleWinIdx > manageIdx);
   assert.match(libRs, /hide_window_native\(&bubble\)/);
   assert.match(libRs, /position_bubble_near_pet\(&win, &bubble/);
+});
+
+test('formatBucketValue preserves slash reset dates and formatBucketParts derives tone from usedPct-only buckets', async () => {
+  const fmt = await loadTsModule('src/shared/format.ts', {
+    '@tauri-apps/api/core': tauriCoreMockUrl,
+  });
+  const slashUsd = {
+    id: 'custom-usd',
+    label: 'Monthly Budget',
+    remainingPct: 40,
+    usedPct: 60,
+    unit: 'usd',
+    usedValue: 420.5,
+    limitValue: 700,
+    remainingValue: 279.5,
+    windowMinutes: 43200,
+    resetAtMs: null,
+    resetText: '12/31 09:00',
+    status: 'warning',
+    group: 'Custom',
+  };
+  assert.equal(
+    fmt.formatBucketValue(slashUsd, 'en', 'remaining'),
+    '$279.50 / $700 (40% left) · 12/31 09:00',
+  );
+  assert.equal(
+    fmt.formatBucketValue(slashUsd, 'en', 'used'),
+    '$420.50 / $700 (60% used) · 12/31 09:00',
+  );
+
+  const dupUsd = { ...slashUsd, resetText: '$279.50 / $700' };
+  assert.equal(fmt.formatBucketValue(dupUsd, 'en', 'remaining'), '$279.50 / $700 (40% left)');
+
+  const usedOnlyCrit = fmt.formatBucketParts(
+    {
+      id: 'used-only',
+      label: 'Monthly Budget',
+      remainingPct: null,
+      usedPct: 90,
+      unit: 'percent',
+      usedValue: null,
+      limitValue: null,
+      remainingValue: null,
+      windowMinutes: null,
+      resetAtMs: null,
+      resetText: null,
+      status: 'ok',
+      group: 'Custom',
+    },
+    'en',
+    'used',
+  );
+  assert.equal(usedOnlyCrit.tone, 'crit');
+  assert.equal(usedOnlyCrit.pctText, '90.0% used');
+
+  const usedOnlyWarn = fmt.formatBucketParts(
+    {
+      id: 'used-only-warn',
+      label: 'Monthly Budget',
+      remainingPct: null,
+      usedPct: 65,
+      unit: 'percent',
+      usedValue: null,
+      limitValue: null,
+      remainingValue: null,
+      windowMinutes: null,
+      resetAtMs: null,
+      resetText: null,
+      status: 'ok',
+      group: 'Custom',
+    },
+    'en',
+    'remaining',
+  );
+  assert.equal(usedOnlyWarn.tone, 'warn');
+  assert.equal(usedOnlyWarn.pctText, '35.0% left');
+});
+
+test('turn-end delta sign matches quotaDisplayMode and prefers 5h bucket', async () => {
+  const fmt = await loadTsModule('src/shared/format.ts', {
+    '@tauri-apps/api/core': tauriCoreMockUrl,
+  });
+  assert.equal(fmt.formatTurnEndDelta(2.35, 'remaining'), '-2.4%');
+  assert.equal(fmt.formatTurnEndDelta(2.35, 'used'), '+2.4%');
+
+  const buckets = [
+    { id: 'cursor-cycle', label: 'Cursor', windowMinutes: 43200 },
+    { id: 'gemini-5h', label: 'Gemini 5h', windowMinutes: 300 },
+  ];
+  assert.equal(fmt.pickTurnEndPrimaryBucket(buckets)?.id, 'gemini-5h');
+  assert.equal(fmt.pickTurnEndPrimaryBucket([buckets[0]])?.id, 'cursor-cycle');
+});
+
+test('src-tauri/icons/icon.icns contains ARGB ic04/ic05 and zero icp4/icp5/icp6 PNG chunks', () => {
+  const buf = fs.readFileSync(path.join(ROOT, 'src-tauri/icons/icon.icns'));
+  assert.equal(buf.subarray(0, 4).toString('ascii'), 'icns');
+  assert.equal(buf.readUInt32BE(4), buf.length);
+
+  const chunks = new Map();
+  let off = 8;
+  while (off < buf.length) {
+    assert.ok(off + 8 <= buf.length, 'truncated icns chunk header');
+    const tag = buf.subarray(off, off + 4).toString('ascii');
+    const size = buf.readUInt32BE(off + 4);
+    assert.ok(size >= 8 && off + size <= buf.length, `invalid icns chunk size for ${tag}`);
+    chunks.set(tag, buf.subarray(off + 8, off + size));
+    off += size;
+  }
+  assert.equal(off, buf.length);
+
+  for (const forbidden of ['icp4', 'icp5', 'icp6']) {
+    assert.equal(chunks.has(forbidden), false, `icon.icns must not contain ${forbidden}`);
+  }
+  for (const argbTag of ['ic04', 'ic05']) {
+    const payload = chunks.get(argbTag);
+    assert.ok(payload, `icon.icns missing ${argbTag}`);
+    assert.equal(payload.subarray(0, 4).toString('ascii'), 'ARGB', `${argbTag} must use ARGB payload`);
+  }
+  for (const pngTag of ['ic07', 'ic08', 'ic09', 'ic10', 'ic11', 'ic12', 'ic13', 'ic14']) {
+    const payload = chunks.get(pngTag);
+    assert.ok(payload, `icon.icns missing ${pngTag}`);
+    assert.deepEqual(
+      [...payload.subarray(0, 8)],
+      [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a],
+      `${pngTag} must contain PNG payload`,
+    );
+  }
 });

@@ -48,12 +48,34 @@ pub struct PackCursors {
     pub grabbing: String,
 }
 
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DialogueModeHealthTemplates {
+    pub remaining_ok: String,
+    pub remaining_low: String,
+    pub used_ok: String,
+    pub used_low: String,
+}
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PackDynamicDialogues {
+    #[serde(default)]
+    pub quota_primary: Option<DialogueModeHealthTemplates>,
+    #[serde(default)]
+    pub quota_secondary: Option<DialogueModeHealthTemplates>,
+    #[serde(default)]
+    pub context: Option<DialogueModeHealthTemplates>,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct CharacterPack {
     pub schema_version: u32,
     pub id: String,
     pub name: String,
+    #[serde(default)]
+    pub short_names: BTreeMap<String, String>,
     pub author: String,
     pub license: String,
     pub attribution: String,
@@ -67,6 +89,8 @@ pub struct CharacterPack {
     pub sounds: BTreeMap<String, SoundPackFiles>,
     #[serde(default)]
     pub dialogues: BTreeMap<String, Vec<String>>,
+    #[serde(default)]
+    pub dynamic_dialogues: BTreeMap<String, PackDynamicDialogues>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

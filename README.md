@@ -58,7 +58,7 @@ A borderless, always-on-top companion that responds naturally to your coding rhy
 - **16-expression mood engine** — Breathes softly at idle, drifts to sleep after 15 minutes away, animates while your agent is thinking or using tools, celebrates finished turns with an optional 10-second turn-cost bubble, and surfaces subtle percentage alerts when remaining quota drops to `40%` (warning) or `15%` (critical).
 - **Calm 3-stage click bubble** — Left-click the familiar to cycle cleanly through **Quota & Context Bars → Familiar Dialogue → Collapse**. Hovering pauses auto-hide so you can read at your own pace.
 - **Playful details** — Poke the familiar for bounce reactions, pat tracking, and a rapid 3-poke combo easter egg, paired with four built-in offline sound themes (`dragon`, `boing`, `nya`, `duck`) or silent mode.
-- **Flexible placement** — Float globally across your desktop with 4-corner snapping, or switch to **Follow Host Window** to stay tucked beside your editor (`Antigravity`, `Cursor`, `Code`, or custom process names) and hide automatically when the window minimizes.
+- **Flexible placement** — Float globally across your desktop with free drag and 24px magnetic corner snap (or enable strict 4-corner snapping), or switch to **Follow Host Window** to stay tucked beside your editor (`Antigravity`, `Cursor`, `Code`, or custom process names) and hide automatically when the window minimizes.
 
 ### Telemetry Card & 18-Week Heatmap
 Right-click the familiar—or click its system tray / macOS menu bar icon—whenever you want a closer look:
@@ -69,9 +69,9 @@ Right-click the familiar—or click its system tray / macOS menu bar icon—when
 ### Settings & Personalization
 A tidy three-tab Settings window keeps customization straightforward:
 
-- **Appearance** — Adjust familiar size, opacity, window mode, corner snapping, bubble auto-hide delay, sound theme and volume, turn-cost alerts, and UI language (**English** or **简体中文**).
-- **Dialogues & Pack** — Switch character packs, override individual expression slots with your own images, or write custom lines using live placeholders such as `{quota_primary}`, `{tokens_today}`, `{cache_hit}`, and `{model}`.
-- **Quota & Sources** — Choose a quota provider (or let automatic priority fallback handle it), set optional monthly token or USD budgets, pick your daily rollup timezone (`Local`, `UTC`, or `SGT`), and inspect live health across your read-only usage sources.
+- **General** — Adjust familiar size, opacity, window mode, free drag vs. corner snapping, the global **Show remaining quota** toggle (switching bubble, status card, alert pill, turn-end delta, and dialogue between remaining and used views), bubble auto-hide delay, sound theme and volume, turn-cost alerts, and UI language (**English** or **简体中文**).
+- **Pack & Lines** — Switch character packs, override individual expression slots with your own images, or write custom lines using live placeholders such as `{quota_primary}`, `{tokens_today}`, `{cache_hit}`, and `{model}`.
+- **Sources** — Choose a quota provider (or let automatic multi-source merging and fallback handle it), set optional monthly token or USD budgets, pick your daily rollup timezone (`Local`, `UTC`, or `SGT`), and inspect live health across your read-only usage sources.
 
 ---
 
@@ -85,6 +85,7 @@ Find Familiar separates **live quota status** from **historical token usage**, s
 | --- | --- |
 | **Antigravity Local RPC** | Live quota buckets from an explicitly configured local Antigravity endpoint (`ANTIGRAVITY_LS_ADDRESS` and `ANTIGRAVITY_CSRF_TOKEN`). |
 | **Antigravity CLI Bridge** | Live quota, context window fill, and agent state fed from an optional official Antigravity CLI `statusLine` hook ([`scripts/agy_statusline_bridge.py`](scripts/agy_statusline_bridge.py)). |
+| **Antigravity CLI (`agy usage`)** | Automatic zero-config fallback polling official `agy usage --json` (async, 60s cache) on Antigravity-only hosts when no higher-priority live provider is active. |
 | **Cursor Usage Monitor** | Read-only view of `~/.cursor-usage-monitor/usage.json`, tracking spend limits, included pools, and billing cycle countdowns. |
 | **Local Monthly Budget** | Fully offline monthly token or USD budget progress calculated directly from your local usage totals. |
 | **Custom Command or JSON** | Point Settings at any local script or JSON file emitting a compact status snapshot—no recompilation required. |
@@ -154,7 +155,7 @@ The bridge strips private fields (such as account email and transcript paths) be
 <details>
 <summary><strong>Optional: Custom quota provider &amp; character packs</strong></summary>
 
-**Custom quota provider:** In **Settings → Quota & Sources**, point the custom JSON path or custom command field at any file or script outputting a `QuotaSnapshot` v1 object (use absolute paths in custom commands because GUI-launched apps receive a minimal `PATH`, and confirm the prompt when saving a shell command).
+**Custom quota provider:** In **Settings → Sources**, point the custom JSON path or custom command field at any file or script outputting a `QuotaSnapshot` v1 object (use absolute paths in custom commands because GUI-launched apps receive a minimal `PATH`, and confirm the prompt when saving a shell command).
 
 **Antigravity Local RPC (macOS GUI launch):** Shell profile exports (`~/.zshrc`) are not inherited by Finder or LaunchAgent launches. Either launch from a terminal with `ANTIGRAVITY_LS_ADDRESS` (loopback only: `127.0.0.1`, `::1`, or `localhost`) and `ANTIGRAVITY_CSRF_TOKEN` set, or register them via `launchctl setenv`.
 
@@ -183,7 +184,7 @@ The bridge strips private fields (such as account email and transcript paths) be
 }
 ```
 
-**Custom character packs:** Drop a new pack folder with a `pack.json` manifest (see [`assets/packs/dragon-default/pack.json`](assets/packs/dragon-default/pack.json) as a template) into the `packs/` directory inside your Find Familiar config folder, then select it from **Settings → Dialogues & Pack**. You can also override individual expression slots directly from Settings without creating a full pack.
+**Custom character packs:** Drop a new pack folder with a `pack.json` manifest (see [`assets/packs/dragon-default/pack.json`](assets/packs/dragon-default/pack.json) as a template) into the `packs/` directory inside your Find Familiar config folder, then select it from **Settings → Pack & Lines**. You can also override individual expression slots directly from Settings without creating a full pack.
 
 </details>
 

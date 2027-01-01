@@ -27,6 +27,7 @@ let pack: CharacterPack | null = null;
 let packRootDir: string | null = null;
 let availablePacks: CharacterPackSummary[] = [];
 let snapshot: TelemetrySnapshot | null = null;
+let supportsHideFromDock = false;
 let activeTab: 'appearance' | 'dialogues' | 'sources' = 'appearance';
 let toastTimer: number | null = null;
 let activeErrorToast = '';
@@ -185,11 +186,26 @@ function syncNonFocusedControls() {
   setChk('f-egg', prefs.completionEasterEgg);
   setVal('f-pack', prefs.packId);
   setVal('f-qmode', prefs.quotaProviderMode);
+  setVal('f-tok-budget', String(prefs.monthlyTokenBudgetMillions));
+  setVal('f-usd-budget', String(prefs.monthlyUsdBudget));
+  setVal('f-cursor-limit', String(prefs.cursorFallbackUsdLimit));
   setVal('f-src-filter', prefs.sourceFilter);
   setVal('f-tz', prefs.timezone);
+  setChk('u-dock', prefs.enabledUsageSources.usageDockSqlite);
+  setChk('u-agy', prefs.enabledUsageSources.agyLocalLive);
+  setChk('u-cursor', prefs.enabledUsageSources.cursorMonitorJson);
+  setChk('u-legacy', prefs.enabledUsageSources.legacyUsageJson);
+  setChk('u-custom', prefs.enabledUsageSources.customUsageJson);
+  setVal('p-dock', prefs.paths.usageDockHome);
+  setVal('p-agy', prefs.paths.antigravityHome);
+  setVal('p-cli', prefs.paths.agyCliStateFile);
+  setVal('p-cursor', prefs.paths.cursorMonitorHome);
+  setVal('p-legacy', prefs.paths.legacyJsonPath);
+  setVal('p-cqjson', prefs.paths.customQuotaJsonPath);
   if (!cqcmdDirty) {
     setVal('p-cqcmd', prefs.paths.customQuotaCommand);
   }
+  setVal('p-cujson', prefs.paths.customUsageJsonPath);
 }
 
 function render() {
@@ -264,7 +280,7 @@ function render() {
         ${switchRowHtml('f-snap', L.snapCorners, prefs.snapToCorners, L.snapCornersHelp)}
         ${switchRowHtml('f-quota-display', L.quotaDisplayRemaining, (prefs.quotaDisplayMode ?? 'remaining') === 'remaining', L.quotaDisplayRemainingHelp)}
         ${switchRowHtml('f-autostart', L.autoStart, prefs.autoStart)}
-        ${switchRowHtml('f-hidedock', L.hideFromDock, prefs.hideFromDock)}
+        ${supportsHideFromDock ? switchRowHtml('f-hidedock', L.hideFromDock, prefs.hideFromDock) : ''}
       </div>
 
       <div class="section">
@@ -753,6 +769,7 @@ async function init() {
   packRootDir = boot.packRootDir;
   availablePacks = boot.availablePacks;
   snapshot = boot.snapshot;
+  supportsHideFromDock = boot.supportsHideFromDock ?? false;
   render();
 
   await listen<PetPrefs>('familiar://prefs-changed', (ev) => {

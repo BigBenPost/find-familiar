@@ -188,6 +188,7 @@ export interface CharacterPack {
   schemaVersion: number;
   id: string;
   name: string;
+  shortNames?: Record<string, string>;
   author: string;
   license: string;
   attribution: string;
@@ -251,6 +252,7 @@ export interface BootstrapPayload {
   snapshot: TelemetrySnapshot;
   visualState: PetVisualState;
   demoMode: boolean;
+  supportsHideFromDock?: boolean;
 }
 
 export interface PackChangedPayload {

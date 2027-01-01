@@ -92,8 +92,10 @@ export function formatBucketValue(
       );
       const shownPct = displayMode === 'used' ? usedPct : remPct;
       const pct = shownPct !== null ? ` (${formatModePct(shownPct, 0, locale, displayMode)})` : '';
-      const cleanSuffix = b.resetText && !b.resetText.includes('/') ? suffix : '';
-      return `$${shownVal.toFixed(2)} / $${b.limitValue.toFixed(0)}${pct}${cleanSuffix}`;
+      const detailLeft = `$${shownVal.toFixed(2)} / $${b.limitValue.toFixed(0)}`;
+      const cleanSuffix =
+        b.resetText && !isDuplicateAmountResetText(b.resetText, b.unit, detailLeft) ? suffix : '';
+      return `${detailLeft}${pct}${cleanSuffix}`;
     }
   }
   if (b.unit === 'tokens' && b.limitValue !== null) {
@@ -113,8 +115,10 @@ export function formatBucketValue(
       );
       const shownPct = displayMode === 'used' ? usedPct : remPct;
       const pct = shownPct !== null ? ` (${formatModePct(shownPct, 0, locale, displayMode)})` : '';
-      const cleanSuffix = b.resetText && !b.resetText.includes('/') ? suffix : '';
-      return `${formatTokens(shownVal)} / ${formatTokens(b.limitValue)}${pct}${cleanSuffix}`;
+      const detailLeft = `${formatTokens(shownVal)} / ${formatTokens(b.limitValue)}`;
+      const cleanSuffix =
+        b.resetText && !isDuplicateAmountResetText(b.resetText, b.unit, detailLeft) ? suffix : '';
+      return `${detailLeft}${pct}${cleanSuffix}`;
     }
   }
   if (b.unit === 'credits') {
@@ -202,25 +206,29 @@ export function formatBucketParts(
   locale: 'en' | 'zh-CN' = 'en',
   displayMode: QuotaDisplayMode = 'remaining',
 ): BucketDisplayParts {
-  const tone = pickBucketTone(b.remainingPct, b.status);
+  const used =
+    b.limitValue !== null
+      ? (b.usedValue ??
+        (b.remainingValue !== null ? Math.max(0, b.limitValue - b.remainingValue) : null))
+      : b.usedValue;
+  const remaining =
+    b.limitValue !== null
+      ? (b.remainingValue ?? (used !== null ? Math.max(0, b.limitValue - used) : null))
+      : b.remainingValue;
+  const { remPct, usedPct } = resolvePctPair(
+    b.remainingPct,
+    b.usedPct,
+    used,
+    remaining,
+    b.limitValue,
+  );
+  const tone = pickBucketTone(remPct, b.status);
   const dotColor = resolveSourceColor(`${b.group ?? ''} ${b.id} ${b.label}`);
   const rawReset = b.resetText?.trim() ?? '';
   const fmtReset = (detailLeft: string) =>
     rawReset && !isDuplicateAmountResetText(rawReset, b.unit, detailLeft) ? `↻ ${rawReset}` : '';
 
   if (b.unit === 'usd' && b.limitValue !== null) {
-    const used =
-      b.usedValue ??
-      (b.remainingValue !== null ? Math.max(0, b.limitValue - b.remainingValue) : null);
-    const remaining =
-      b.remainingValue ?? (used !== null ? Math.max(0, b.limitValue - used) : null);
-    const { remPct, usedPct } = resolvePctPair(
-      b.remainingPct,
-      b.usedPct,
-      used,
-      remaining,
-      b.limitValue,
-    );
     const shownPct = displayMode === 'used' ? usedPct : remPct;
     const shownVal = displayMode === 'used' ? used : remaining;
     const pctText =
@@ -231,18 +239,6 @@ export function formatBucketParts(
   }
 
   if (b.unit === 'tokens' && b.limitValue !== null) {
-    const used =
-      b.usedValue ??
-      (b.remainingValue !== null ? Math.max(0, b.limitValue - b.remainingValue) : null);
-    const remaining =
-      b.remainingValue ?? (used !== null ? Math.max(0, b.limitValue - used) : null);
-    const { remPct, usedPct } = resolvePctPair(
-      b.remainingPct,
-      b.usedPct,
-      used,
-      remaining,
-      b.limitValue,
-    );
     const shownPct = displayMode === 'used' ? usedPct : remPct;
     const shownVal = displayMode === 'used' ? used : remaining;
     const pctText =
@@ -266,12 +262,23 @@ export function formatBucketParts(
     return { pctText: b.resetText ?? '--', detailLeft: '', detailRight: '', tone, dotColor };
   }
 
-  const { remPct, usedPct } = resolvePctPair(b.remainingPct, b.usedPct, null, null, null);
   const shownPct = displayMode === 'used' ? usedPct : remPct;
   const pctText =
     shownPct !== null ? formatModePct(shownPct, 1, locale, displayMode) : '--';
   const detailLeft = b.group ?? '';
   return { pctText, detailLeft, detailRight: fmtReset(detailLeft), tone, dotColor };
+}
+
+export function formatTurnEndDelta(
+  deltaPct: number,
+  displayMode: QuotaDisplayMode = 'remaining',
+): string {
+  const sign = displayMode === 'used' ? '+' : '-';
+  return `${sign}${Math.abs(deltaPct).toFixed(1)}%`;
+}
+
+export function pickTurnEndPrimaryBucket(buckets: QuotaBucket[]): QuotaBucket | undefined {
+  return buckets.find((b) => b.windowMinutes === 300) ?? buckets[0];
 }
 
 export function getBucketBarPercent(

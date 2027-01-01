@@ -5,7 +5,9 @@ import {
   formatBucketParts,
   formatContextDisplay,
   formatTokens,
+  formatTurnEndDelta,
   getBucketBarPercent,
+  pickTurnEndPrimaryBucket,
   selectBubbleBuckets,
   type ToneKind,
 } from './shared/format';
@@ -410,7 +412,10 @@ async function renderDialogueBubble(line: string) {
   icoWrap.append(createIcon('spark'));
   const titleEl = document.createElement('span');
   titleEl.className = 'eyebrow';
-  titleEl.textContent = pack?.name ?? 'Familiar';
+  const shortTitle =
+    pack?.shortNames?.[locale] || pack?.shortNames?.en || pack?.name || 'Familiar';
+  titleEl.textContent = shortTitle;
+  titleEl.title = pack?.name ?? shortTitle;
   headLeft.append(icoWrap, titleEl);
 
   const hintEl = document.createElement('span');
@@ -472,17 +477,18 @@ async function renderTurnEndBubble(ev: TurnEndEvent) {
   heroLeft.append(numEl, unitEl);
   hero.append(heroLeft);
 
+  const displayMode = prefs.quotaDisplayMode ?? 'remaining';
+
   if (ev.deltaPrimaryPct > 0) {
     const deltaChip = document.createElement('span');
     deltaChip.className = 'chip warn num';
-    deltaChip.textContent = `-${ev.deltaPrimaryPct.toFixed(1)}%`;
+    deltaChip.textContent = formatTurnEndDelta(ev.deltaPrimaryPct, displayMode);
     hero.append(deltaChip);
   }
 
-  const displayMode = prefs.quotaDisplayMode ?? 'remaining';
   const sub = document.createElement('div');
   sub.className = 'turn-sub num';
-  const primary = snapshot?.quota.buckets[0];
+  const primary = snapshot ? pickTurnEndPrimaryBucket(snapshot.quota.buckets) : undefined;
   if (primary) {
     const parts = formatBucketParts(primary, locale, displayMode);
     const leftSpan = document.createElement('span');

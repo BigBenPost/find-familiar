@@ -380,12 +380,16 @@ function patchView() {
     const b = document.createElement('span');
     b.className = 'chip warn';
     const age = formatAge(q.fetchedAtMs, snapshot.tsMs, locale);
-    b.textContent = `${L.staleTag} · ${age}`;
+    const staleText = `${L.staleTag} · ${age}`;
+    b.textContent = staleText;
+    b.title = staleText;
     badgeFrag.append(b);
   } else {
     const planBadge = document.createElement('span');
     planBadge.className = 'chip';
-    planBadge.textContent = q.planLabel || q.providerLabel || 'Familiar';
+    const planText = q.planLabel || q.providerLabel || 'Familiar';
+    planBadge.textContent = planText;
+    planBadge.title = planText;
     badgeFrag.append(planBadge);
   }
   badgesEl.replaceChildren(badgeFrag);
