@@ -16,7 +16,7 @@
 - **Zero-double-count aggregation**: Canonical record IDs (`antigravity:<cid>:<stepIndex>`, `cursor:<ts>:<sha256_10>`) prevent duplicate counting when overlapping sources (e.g., `usage.db` + live `agy` transcripts, or `usage.db` + `cursor-usage-monitor/usage.json`) are enabled simultaneously.
 - **Lazy secondary WebViews**: Only the pet floating window remains resident at idle; secondary windows are created on demand and destroyed on close to keep WebView memory low.
 - **Pure public open-source hygiene**: Keep all code, comments, documentation, filenames, and commit messages strictly in English. Never commit personal machine paths, account credentials, or private company data.
-- **Git workflow**: Stage named paths, review diffs, and use a single-line Conventional Commits subject (`type[(scope)][!]: description`, no body or trailers). Push only with explicit user authorization.
+- **Git workflow**: Default ongoing development targets the `develop` branch (or short-lived feature/fix branches off `develop`); `main` is reserved for verified releases merged from `develop` and tagged `vX.Y.Z`. Stage named paths, review diffs, and use a single-line Conventional Commits subject (`type[(scope)][!]: description`, no body or trailers). Push only with explicit user authorization.
 
 ## Common Commands
 
