@@ -11,6 +11,58 @@ use crate::models::{
     QuotaStatus, QuotaUnit,
 };
 
+pub(crate) struct AgyBucketMetrics {
+    pub remaining_pct: Option<f64>,
+    pub used_pct: Option<f64>,
+    pub unit: QuotaUnit,
+    pub status: QuotaStatus,
+    pub reset_text: Option<String>,
+}
+
+/// Normalizes Antigravity bucket fields consistently across RPC, CLI usage, and CLI bridge:
+/// - Disabled buckets never report a bogus percentage (e.g., server-emitted `remaining_fraction: 1`).
+/// - Protobuf3 zero-omission (`remaining_fraction` omitted alongside a future `reset_at_ms`) maps to 0% Critical.
+pub(crate) fn normalize_agy_bucket_metrics(
+    disabled: bool,
+    remaining_fraction: Option<f64>,
+    remaining_amount: Option<f64>,
+    reset_at_ms: Option<i64>,
+    now_ms: i64,
+) -> AgyBucketMetrics {
+    if disabled {
+        return AgyBucketMetrics {
+            remaining_pct: None,
+            used_pct: None,
+            unit: QuotaUnit::Info,
+            status: QuotaStatus::Disabled,
+            reset_text: Some("disabled".to_string()),
+        };
+    }
+    let remaining_pct = remaining_fraction
+        .filter(|f| f.is_finite())
+        .map(|f| (f * 100.0).clamp(0.0, 100.0))
+        .or_else(|| reset_at_ms.filter(|&ts| ts > now_ms).map(|_| 0.0));
+    let used_pct = remaining_pct.map(|p| (100.0 - p).clamp(0.0, 100.0));
+    let status = remaining_pct
+        .map(QuotaBucket::classify_remaining)
+        .unwrap_or(QuotaStatus::Info);
+    let unit = if remaining_pct.is_some() {
+        QuotaUnit::Percent
+    } else if remaining_amount.is_some() {
+        QuotaUnit::Credits
+    } else {
+        QuotaUnit::Info
+    };
+    let reset_text = reset_at_ms.map(|ts| format_countdown(ts, now_ms));
+    AgyBucketMetrics {
+        remaining_pct,
+        used_pct,
+        unit,
+        status,
+        reset_text,
+    }
+}
+
 pub struct QuotaContext<'a> {
     pub prefs: &'a PetPrefs,
     pub now_ms: i64,
@@ -63,7 +115,7 @@ impl QuotaRouter {
         }
 
         // Auto mode: merge all active Live and Cached providers in quota_priority order
-        // so multiple configured sources (e.g. Cursor Cycle + external Monthly Budget) display side-by-side.
+        // so multiple configured sources (e.g. Cursor + external Monthly Budget) display side-by-side.
         let mut active: Vec<QuotaSnapshot> = Vec::new();
         let mut best_info: Option<QuotaSnapshot> = None;
 

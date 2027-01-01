@@ -1,9 +1,8 @@
 use crate::config::resolve_agy_cli_state_file;
 use crate::models::{
-    format_countdown, AgentState, ProviderInfo, QuotaAvailability, QuotaBucket, QuotaSnapshot,
-    QuotaStatus, QuotaUnit,
+    AgentState, ProviderInfo, QuotaAvailability, QuotaBucket, QuotaSnapshot,
 };
-use crate::quota::{QuotaContext, QuotaProvider};
+use crate::quota::{normalize_agy_bucket_metrics, QuotaContext, QuotaProvider};
 use chrono::DateTime;
 use serde_json::Value;
 use std::fs;
@@ -115,8 +114,6 @@ pub fn parse_agy_cli_state_json(val: &Value, now_ms: i64) -> Result<QuotaSnapsho
                 .get("remaining_fraction")
                 .or_else(|| bobj.get("remainingFraction"))
                 .and_then(|v| v.as_f64());
-            let rem_pct = rem_frac.map(|f| (f * 100.0).clamp(0.0, 100.0));
-            let used_pct = rem_pct.map(|p| (100.0 - p).clamp(0.0, 100.0));
             let rem_amount = bobj
                 .get("remaining_amount")
                 .or_else(|| bobj.get("remainingAmount"))
@@ -135,14 +132,8 @@ pub fn parse_agy_cli_state_json(val: &Value, now_ms: i64) -> Result<QuotaSnapsho
                         .map(|sec| updated_at_ms + sec.saturating_mul(1000))
                 });
 
-            let reset_text = reset_at_ms.map(|ts| format_countdown(ts, now_ms));
-            let status = if disabled {
-                QuotaStatus::Disabled
-            } else if let Some(p) = rem_pct {
-                QuotaBucket::classify_remaining(p)
-            } else {
-                QuotaStatus::Info
-            };
+            let metrics =
+                normalize_agy_bucket_metrics(disabled, rem_frac, rem_amount, reset_at_ms, now_ms);
 
             let window_minutes = if bucket_id.contains("5h") {
                 Some(300)
@@ -163,22 +154,16 @@ pub fn parse_agy_cli_state_json(val: &Value, now_ms: i64) -> Result<QuotaSnapsho
             buckets.push(QuotaBucket {
                 id: bucket_id.clone(),
                 label: friendly_bucket_label(bucket_id),
-                remaining_pct: rem_pct,
-                used_pct,
-                unit: if rem_pct.is_some() {
-                    QuotaUnit::Percent
-                } else if rem_amount.is_some() {
-                    QuotaUnit::Credits
-                } else {
-                    QuotaUnit::Info
-                },
+                remaining_pct: metrics.remaining_pct,
+                used_pct: metrics.used_pct,
+                unit: metrics.unit,
                 used_value: None,
                 limit_value: None,
-                remaining_value: rem_amount,
+                remaining_value: if disabled { None } else { rem_amount },
                 window_minutes,
                 reset_at_ms,
-                reset_text,
-                status,
+                reset_text: metrics.reset_text,
+                status: metrics.status,
                 group,
             });
         }
@@ -351,5 +336,37 @@ mod tests {
         assert!((snap.buckets[0].remaining_pct.unwrap() - 62.0).abs() < 1e-4);
         assert_eq!(snap.buckets[1].id, "gemini-weekly");
         assert!((snap.buckets[1].remaining_pct.unwrap() - 93.78).abs() < 1e-4);
+    }
+
+    #[test]
+    fn normalizes_disabled_and_protobuf_zero_omitted_buckets() {
+        use crate::models::{QuotaStatus, QuotaUnit};
+        let now = 1_782_800_000_000_i64;
+        let payload = serde_json::json!({
+            "updatedAtMs": now - 5_000,
+            "planTier": "Pro",
+            "quota": {
+                "3p-5h": {
+                    "disabled": true,
+                    "remaining_fraction": 1.0
+                },
+                "3p-weekly": {
+                    "reset_time": "2026-07-06T07:50:32Z"
+                }
+            }
+        });
+        let snap = parse_agy_cli_state_json(&payload, now).unwrap();
+        let b5h = snap.buckets.iter().find(|b| b.id == "3p-5h").unwrap();
+        assert_eq!(b5h.status, QuotaStatus::Disabled);
+        assert_eq!(b5h.unit, QuotaUnit::Info);
+        assert_eq!(b5h.remaining_pct, None);
+        assert_eq!(b5h.used_pct, None);
+        assert_eq!(b5h.reset_text.as_deref(), Some("disabled"));
+
+        let bwk = snap.buckets.iter().find(|b| b.id == "3p-weekly").unwrap();
+        assert_eq!(bwk.status, QuotaStatus::Critical);
+        assert_eq!(bwk.unit, QuotaUnit::Percent);
+        assert!((bwk.remaining_pct.unwrap() - 0.0).abs() < 1e-6);
+        assert!((bwk.used_pct.unwrap() - 100.0).abs() < 1e-6);
     }
 }

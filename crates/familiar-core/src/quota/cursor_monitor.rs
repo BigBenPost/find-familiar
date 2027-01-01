@@ -98,7 +98,7 @@ impl QuotaProvider for CursorMonitorQuotaProvider {
             let used_pct = ((used_usd / limit) * 100.0).clamp(0.0, 100.0);
             buckets.push(QuotaBucket {
                 id: "cursor-cycle-spend".to_string(),
-                label: "Cycle Budget".to_string(),
+                label: "Cursor".to_string(),
                 remaining_pct: Some(rem_pct),
                 used_pct: Some(used_pct),
                 unit: QuotaUnit::Usd,
@@ -119,7 +119,7 @@ impl QuotaProvider for CursorMonitorQuotaProvider {
                 let rem_pct = ((rem / inc_limit) * 100.0).clamp(0.0, 100.0);
                 buckets.push(QuotaBucket {
                     id: "cursor-included".to_string(),
-                    label: "Included Pool".to_string(),
+                    label: "Cursor".to_string(),
                     remaining_pct: Some(rem_pct),
                     used_pct: Some((100.0 - rem_pct).clamp(0.0, 100.0)),
                     unit: QuotaUnit::Percent,
@@ -147,7 +147,7 @@ impl QuotaProvider for CursorMonitorQuotaProvider {
         QuotaSnapshot {
             provider_id: self.id().to_string(),
             provider_label: self.label().to_string(),
-            plan_label: "Cursor Cycle".to_string(),
+            plan_label: "Cursor".to_string(),
             fetched_at_ms: q.fetched_at_ms,
             stale,
             availability,
@@ -202,7 +202,9 @@ mod tests {
         let mut provider = CursorMonitorQuotaProvider;
         let snap = provider.fetch(&ctx);
         assert_eq!(snap.availability, QuotaAvailability::Live);
+        assert_eq!(snap.plan_label, "Cursor");
         assert_eq!(snap.buckets.len(), 1);
+        assert_eq!(snap.buckets[0].label, "Cursor");
         assert!((snap.buckets[0].remaining_pct.unwrap() - 70.0).abs() < 1e-4);
         assert_eq!(snap.buckets[0].unit, QuotaUnit::Usd);
         assert_eq!(snap.buckets[0].reset_text.as_deref(), Some("5d 0h"));

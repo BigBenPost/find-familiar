@@ -1,10 +1,10 @@
 use crate::config::home_dir;
 use crate::models::{
     format_countdown, AgentState, ProviderInfo, QuotaAvailability, QuotaBucket, QuotaSnapshot,
-    QuotaStatus, QuotaUnit,
+    QuotaStatus,
 };
 use crate::quota::custom::kill_process_tree;
-use crate::quota::{QuotaContext, QuotaProvider};
+use crate::quota::{normalize_agy_bucket_metrics, QuotaContext, QuotaProvider};
 use chrono::DateTime;
 use serde_json::Value;
 use std::io::Read;
@@ -166,51 +166,26 @@ pub fn parse_agy_usage_json(raw: &str, now_ms: i64) -> Result<Vec<QuotaBucket>, 
                 _ => None,
             };
 
-            let (remaining_pct, used_pct, unit, status, reset_text) = if disabled {
-                (
-                    None,
-                    None,
-                    QuotaUnit::Info,
-                    QuotaStatus::Disabled,
-                    Some("disabled".to_string()),
-                )
-            } else {
-                let rem_pct = obj
-                    .get("remaining_fraction")
-                    .or_else(|| obj.get("remainingFraction"))
-                    .and_then(|v| v.as_f64())
-                    .map(|f| (f * 100.0).clamp(0.0, 100.0));
-                let used = rem_pct.map(|p| (100.0 - p).clamp(0.0, 100.0));
-                let st = rem_pct
-                    .map(QuotaBucket::classify_remaining)
-                    .unwrap_or(QuotaStatus::Info);
-                let u = if rem_pct.is_some() {
-                    QuotaUnit::Percent
-                } else {
-                    QuotaUnit::Info
-                };
-                (
-                    rem_pct,
-                    used,
-                    u,
-                    st,
-                    reset_at_ms.map(|ts| format_countdown(ts, now_ms)),
-                )
-            };
+            let rem_frac = obj
+                .get("remaining_fraction")
+                .or_else(|| obj.get("remainingFraction"))
+                .and_then(|v| v.as_f64());
+            let metrics =
+                normalize_agy_bucket_metrics(disabled, rem_frac, None, reset_at_ms, now_ms);
 
             buckets.push(QuotaBucket {
                 id: id.clone(),
                 label: friendly_usage_label(&id, group_short, window),
-                remaining_pct,
-                used_pct,
-                unit,
+                remaining_pct: metrics.remaining_pct,
+                used_pct: metrics.used_pct,
+                unit: metrics.unit,
                 used_value: None,
                 limit_value: None,
                 remaining_value: None,
                 window_minutes,
                 reset_at_ms,
-                reset_text,
-                status,
+                reset_text: metrics.reset_text,
+                status: metrics.status,
                 group: Some(group_short.to_string()),
             });
         }
@@ -550,5 +525,35 @@ mod tests {
         assert_eq!(claude[0].reset_text.as_deref(), Some("disabled"));
         assert_eq!(claude[1].id, "3p-weekly");
         assert!((claude[1].remaining_pct.unwrap() - 0.0).abs() < 1e-4);
+    }
+
+    #[test]
+    fn treats_omitted_remaining_fraction_with_future_reset_as_exhausted() {
+        let now = 1_798_624_000_000_i64;
+        let raw = r#"{
+            "status": "SUCCESS",
+            "command": {
+                "name": "usage",
+                "data": {
+                    "groups": [
+                        {
+                            "name": "Gemini Models",
+                            "buckets": [
+                                {
+                                    "id": "gemini-5h",
+                                    "window": "5h",
+                                    "reset_time": "2027-01-03T05:25:38Z"
+                                }
+                            ]
+                        }
+                    ]
+                }
+            }
+        }"#;
+        let buckets = parse_agy_usage_json(raw, now).unwrap();
+        assert_eq!(buckets.len(), 1);
+        assert_eq!(buckets[0].status, QuotaStatus::Critical);
+        assert!((buckets[0].remaining_pct.unwrap() - 0.0).abs() < 1e-6);
+        assert!((buckets[0].used_pct.unwrap() - 100.0).abs() < 1e-6);
     }
 }

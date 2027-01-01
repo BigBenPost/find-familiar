@@ -438,13 +438,13 @@ fn stale_non_expired_usd_quota_still_alerts_with_used_pct_pill() {
         quota: QuotaSnapshot {
             provider_id: "cursor_monitor_json".to_string(),
             provider_label: "Cursor Monitor".to_string(),
-            plan_label: "Cursor Cycle".to_string(),
+            plan_label: "Cursor".to_string(),
             fetched_at_ms: now - 30 * 60_000,
             stale: true,
             availability: QuotaAvailability::Cached,
             buckets: vec![QuotaBucket {
                 id: "cursor-cycle-spend".to_string(),
-                label: "Cycle Budget".to_string(),
+                label: "Cursor".to_string(),
                 remaining_pct: Some(16.0),
                 used_pct: Some(84.0),
                 unit: QuotaUnit::Usd,
@@ -936,9 +936,9 @@ fn auto_quota_router_merges_multiple_active_providers_side_by_side() {
     let merged = router.fetch(&ctx);
     assert_eq!(merged.provider_id, "auto");
     assert_eq!(merged.availability, QuotaAvailability::Live);
-    assert_eq!(merged.plan_label, "Cursor Cycle + AI Spend");
+    assert_eq!(merged.plan_label, "Cursor + AI Spend");
     assert_eq!(merged.buckets.len(), 2);
-    assert_eq!(merged.buckets[0].label, "Cycle Budget");
+    assert_eq!(merged.buckets[0].label, "Cursor");
     assert_eq!(merged.buckets[1].label, "Monthly Budget");
 
     // Lowest remaining across merged buckets is 12% (84/700) -> Critical USD pill!
@@ -962,4 +962,24 @@ fn auto_quota_router_merges_multiple_active_providers_side_by_side() {
     assert_eq!(visual.alert_level.as_deref(), Some("critical"));
     assert_eq!(visual.alert_is_usd, Some(true));
     assert!((visual.alert_remaining_pct.unwrap() - 12.0).abs() < 1e-4);
+}
+
+#[test]
+fn compact_usd_quota_accepts_snake_case_pct_aliases_and_clamps_bounds() {
+    let now = 1_798_601_231_142_i64;
+    let raw = serde_json::json!({
+        "label": "AI Gateway",
+        "used_usd": 720.0,
+        "limit_usd": 700.0,
+        "used_pct": 140.0,
+        "remaining_pct": -12.5
+    })
+    .to_string();
+
+    let snap = parse_custom_json_with_mtime(&raw, now, Some(now - 1_000)).unwrap();
+    assert_eq!(snap.buckets.len(), 1);
+    let b = &snap.buckets[0];
+    assert_eq!(b.used_pct, Some(100.0));
+    assert_eq!(b.remaining_pct, Some(0.0));
+    assert_eq!(b.status, QuotaStatus::Critical);
 }

@@ -3,7 +3,7 @@ use crate::models::{
     QuotaStatus, QuotaUnit,
 };
 use crate::quota::agy_cli_usage::select_active_pool_buckets;
-use crate::quota::{QuotaContext, QuotaProvider};
+use crate::quota::{normalize_agy_bucket_metrics, QuotaContext, QuotaProvider};
 use chrono::DateTime;
 use serde_json::{json, Value};
 use std::time::Duration;
@@ -101,52 +101,26 @@ fn parse_grouped_quota_summary(
                 _ => None,
             };
 
-            let (remaining_pct, used_pct, unit, status, reset_text) = if disabled {
-                (
-                    None,
-                    None,
-                    QuotaUnit::Info,
-                    QuotaStatus::Disabled,
-                    Some("disabled".to_string()),
-                )
-            } else {
-                let rem_pct = obj
-                    .get("remainingFraction")
-                    .or_else(|| obj.get("remaining_fraction"))
-                    .and_then(|v| v.as_f64())
-                    .map(|f| (f * 100.0).clamp(0.0, 100.0))
-                    .or_else(|| reset_at_ms.filter(|&ts| ts > now_ms).map(|_| 0.0));
-                let used = rem_pct.map(|p| (100.0 - p).clamp(0.0, 100.0));
-                let st = rem_pct
-                    .map(QuotaBucket::classify_remaining)
-                    .unwrap_or(QuotaStatus::Info);
-                let u = if rem_pct.is_some() {
-                    QuotaUnit::Percent
-                } else {
-                    QuotaUnit::Info
-                };
-                (
-                    rem_pct,
-                    used,
-                    u,
-                    st,
-                    reset_at_ms.map(|ts| format_countdown(ts, now_ms)),
-                )
-            };
+            let rem_frac = obj
+                .get("remainingFraction")
+                .or_else(|| obj.get("remaining_fraction"))
+                .and_then(|v| v.as_f64());
+            let metrics =
+                normalize_agy_bucket_metrics(disabled, rem_frac, None, reset_at_ms, now_ms);
 
             all_buckets.push(QuotaBucket {
                 id: id.clone(),
                 label: friendly_group_bucket_label(&id, group_short, window),
-                remaining_pct,
-                used_pct,
-                unit,
+                remaining_pct: metrics.remaining_pct,
+                used_pct: metrics.used_pct,
+                unit: metrics.unit,
                 used_value: None,
                 limit_value: None,
                 remaining_value: None,
                 window_minutes,
                 reset_at_ms,
-                reset_text,
-                status,
+                reset_text: metrics.reset_text,
+                status: metrics.status,
                 group: Some(group_short.to_string()),
             });
         }
@@ -336,37 +310,35 @@ pub fn parse_agy_rpc_quota_response_for_model(
                     .and_then(|v| v.as_str())
                     .unwrap_or(&id)
                     .to_string();
+                let disabled = obj
+                    .get("disabled")
+                    .and_then(|v| v.as_bool())
+                    .unwrap_or(false);
                 let reset_at_ms = obj
                     .get("resetTime")
                     .or_else(|| obj.get("reset_time"))
                     .and_then(|v| v.as_str())
                     .and_then(|s| DateTime::parse_from_rfc3339(s).ok())
                     .map(|dt| dt.timestamp_millis());
-                let rem_pct = obj
+                let rem_frac = obj
                     .get("remainingFraction")
                     .or_else(|| obj.get("remaining_fraction"))
-                    .and_then(|v| v.as_f64())
-                    .map(|f| (f * 100.0).clamp(0.0, 100.0))
-                    .or_else(|| reset_at_ms.filter(|&ts| ts > now_ms).map(|_| 0.0));
+                    .and_then(|v| v.as_f64());
+                let metrics =
+                    normalize_agy_bucket_metrics(disabled, rem_frac, None, reset_at_ms, now_ms);
                 buckets.push(QuotaBucket {
                     id,
                     label,
-                    remaining_pct: rem_pct,
-                    used_pct: rem_pct.map(|p| (100.0 - p).clamp(0.0, 100.0)),
-                    unit: if rem_pct.is_some() {
-                        QuotaUnit::Percent
-                    } else {
-                        QuotaUnit::Info
-                    },
+                    remaining_pct: metrics.remaining_pct,
+                    used_pct: metrics.used_pct,
+                    unit: metrics.unit,
                     used_value: None,
                     limit_value: None,
                     remaining_value: None,
                     window_minutes: None,
                     reset_at_ms,
-                    reset_text: reset_at_ms.map(|ts| format_countdown(ts, now_ms)),
-                    status: rem_pct
-                        .map(QuotaBucket::classify_remaining)
-                        .unwrap_or(QuotaStatus::Info),
+                    reset_text: metrics.reset_text,
+                    status: metrics.status,
                     group: Some("Antigravity".to_string()),
                 });
             }

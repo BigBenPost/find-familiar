@@ -135,11 +135,17 @@ fn build_compact_bucket(
         let remaining = rem_usd_raw.unwrap_or_else(|| (limit - used).max(0.0));
         let used_pct = obj
             .get("usedPct")
+            .or_else(|| obj.get("used_pct"))
             .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 100.0))
             .unwrap_or_else(|| ((used / limit) * 100.0).clamp(0.0, 100.0));
         let rem_pct = obj
             .get("remainingPct")
+            .or_else(|| obj.get("remaining_pct"))
             .and_then(|v| v.as_f64())
+            .filter(|v| v.is_finite())
+            .map(|v| v.clamp(0.0, 100.0))
             .unwrap_or_else(|| ((remaining / limit) * 100.0).clamp(0.0, 100.0));
         return Some(QuotaBucket {
             id,
@@ -162,11 +168,13 @@ fn build_compact_bucket(
         .get("remainingPct")
         .or_else(|| obj.get("remaining_pct"))
         .and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite())
         .map(|p| p.clamp(0.0, 100.0))
         .or_else(|| {
             obj.get("usedPct")
                 .or_else(|| obj.get("used_pct"))
                 .and_then(|v| v.as_f64())
+                .filter(|v| v.is_finite())
                 .map(|u| (100.0 - u).clamp(0.0, 100.0))
         })?;
     let used_pct = (100.0 - rem_pct).clamp(0.0, 100.0);
